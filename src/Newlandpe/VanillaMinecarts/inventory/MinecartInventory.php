@@ -26,21 +26,30 @@ declare(strict_types=1);
 
 namespace Newlandpe\VanillaMinecarts\inventory;
 
-use Newlandpe\VanillaMinecarts\entity\ChestMinecart;
+use Newlandpe\VanillaMinecarts\entity\AbstractMinecart;
 use pocketmine\inventory\SimpleInventory;
+use pocketmine\network\mcpe\protocol\types\inventory\WindowTypes;
 use pocketmine\player\Player;
 
 /**
- * 27-slot entity-backed inventory bound to a ChestMinecart instance.
+ * Entity-backed inventory bound to a container minecart (chest or hopper).
  */
 final class MinecartInventory extends SimpleInventory{
 
-	public function __construct(private readonly ChestMinecart $minecart){
-		parent::__construct(27);
+	public function __construct(
+		private readonly AbstractMinecart $minecart,
+		int $size = 27,
+		private readonly int $windowType = WindowTypes::CONTAINER
+	){
+		parent::__construct($size);
 	}
 
-	public function getMinecart() : ChestMinecart{
+	public function getMinecart() : AbstractMinecart{
 		return $this->minecart;
+	}
+
+	public function getWindowType() : int{
+		return $this->windowType;
 	}
 
 	public function onClose(Player $who) : void{

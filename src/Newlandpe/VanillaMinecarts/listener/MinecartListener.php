@@ -44,7 +44,6 @@ use pocketmine\item\VanillaItems;
 use pocketmine\network\mcpe\protocol\ContainerOpenPacket;
 use pocketmine\network\mcpe\protocol\InteractPacket;
 use pocketmine\network\mcpe\protocol\PlayerAuthInputPacket;
-use pocketmine\network\mcpe\protocol\types\inventory\WindowTypes;
 use pocketmine\network\mcpe\protocol\types\PlayerAuthInputFlags;
 
 /**
@@ -57,7 +56,7 @@ final class MinecartListener implements Listener{
 		$event->getPlayer()->getNetworkSession()->getInvManager()?->getContainerOpenCallbacks()->add(
 			static function(int $id, Inventory $inventory) : ?array{
 				if($inventory instanceof MinecartInventory){
-					return [ContainerOpenPacket::entityInv($id, WindowTypes::CONTAINER, $inventory->getMinecart()->getId())];
+					return [ContainerOpenPacket::entityInv($id, $inventory->getWindowType(), $inventory->getMinecart()->getId())];
 				}
 				return null;
 			}

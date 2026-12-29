@@ -116,7 +116,17 @@ abstract class AbstractMinecart extends Entity{
 	protected function applyRailControl(Vector3 $railPos, BaseRail $rail) : void{
 	}
 
+	protected function onActivatorRail(bool $powered) : void{
+		if($powered){
+			$this->onPoweredActivatorRail();
+		}
+	}
+
 	protected function onPoweredActivatorRail() : void{
+	}
+
+	protected function clearDetectorRail() : void{
+		$this->updateDetectorRail(null);
 	}
 
 	/** Return true to skip the default collision push response. */
@@ -190,8 +200,8 @@ abstract class AbstractMinecart extends Entity{
 		$this->onRail = $rail instanceof BaseRail;
 		if($rail instanceof BaseRail){
 			$this->moveOnRail($pos, $rail);
-			if($rail instanceof ActivatorRail && $rail->isPowered()){
-				$this->onPoweredActivatorRail();
+			if($rail instanceof ActivatorRail){
+				$this->onActivatorRail($rail->isPowered());
 			}
 		}else{
 			if($this->motion->x * $this->motion->x + $this->motion->z * $this->motion->z > 0.001){
