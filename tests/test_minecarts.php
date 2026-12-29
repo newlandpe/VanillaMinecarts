@@ -34,6 +34,7 @@ use pocketmine\item\Item;
 use pocketmine\item\StringToItemParser;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Facing;
+use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\protocol\ContainerOpenPacket;
 use pocketmine\network\mcpe\protocol\types\inventory\WindowTypes;
@@ -140,6 +141,13 @@ foreach([
 	}
 }
 check($curveOk, "curve rail exits match vanilla directions");
+
+echo "-- AbstractMinecart offset position\n";
+$offsetDummy = (new ReflectionClass(Minecart::class))->newInstanceWithoutConstructor();
+$offsetClosed = (new ReflectionClass(\pocketmine\entity\Entity::class))->getProperty("closed");
+$offsetClosed->setValue($offsetDummy, true);
+$offset = $offsetDummy->getOffsetPosition(new Vector3(1.0, 64.0625, 1.0));
+check($offset->equals(new Vector3(1.0, 64.4125, 1.0)), "getOffsetPosition adds +0.35 Y offset");
 
 echo "-- MinecartRegistry\n";
 $ref = new ReflectionClass(Minecart::class);
