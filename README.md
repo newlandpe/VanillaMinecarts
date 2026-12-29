@@ -4,6 +4,11 @@
 
 A PocketMine-MP 5.x plugin that implements vanilla rideable minecarts (`minecraft:minecart`), chest minecarts (`minecraft:chest_minecart`), hopper minecarts (`minecraft:hopper_minecart`), and TNT minecarts (`minecraft:tnt_minecart`) with rail physics, native container UI, hoppers, redstone rails, and mob pickup.
 
+> [!NOTE]
+> **Why This Plugin Exists**
+>
+> `VanillaMinecarts` is intended for PocketMine-MP 5.x and forks such as Axolotl-PM that do not implement vanilla gameplay features out of the box. It fills that gap at the plugin layer and will become unnecessary as soon as native vanilla minecart support is implemented in the server core itself.
+
 ## Features
 
 - **Rideable Minecarts:** Place `minecraft:minecart` on any rail, right-click to mount, accelerate forward with `W`, and dismount with `Shift`. Supports full multiplayer synchronization via `SetActorLinkPacket` and `AddActorPacket` links.
