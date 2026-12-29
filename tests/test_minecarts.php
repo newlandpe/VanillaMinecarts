@@ -341,7 +341,7 @@ check($unprimedTntCart->isPrimed() === false && $unprimedTntCart->getFuse() === 
 check(($unprimedTntFlags & (1 << EntityMetadataFlags::NO_AI)) !== 0, "unprimed TntMinecart sets NO_AI flag");
 check(($unprimedTntFlags & (1 << EntityMetadataFlags::AFFECTED_BY_GRAVITY)) === 0, "unprimed TntMinecart leaves AFFECTED_BY_GRAVITY unset");
 check(($unprimedTntFlags & (1 << EntityMetadataFlags::IGNITED)) === 0, "unprimed TntMinecart leaves IGNITED unset");
-check($unprimedTntData[EntityMetadataProperties::FUSE_LENGTH]->getValue() === 0, "unprimed TntMinecart sets FUSE_LENGTH=0");
+check($unprimedTntData[EntityMetadataProperties::FUSE_LENGTH]->getValue() === -1, "unprimed TntMinecart sends the inactive fuse value -1");
 
 $unprimedTntCart->prime();
 check($unprimedTntCart->isPrimed() === true && $unprimedTntCart->getFuse() === TntMinecart::DEFAULT_FUSE, "prime() sets default fuse 80");
@@ -352,6 +352,11 @@ $primedTntData = $getAllNetDataMethod->invoke($unprimedTntCart);
 $primedTntFlags = isset($primedTntData[EntityMetadataProperties::FLAGS]) ? $primedTntData[EntityMetadataProperties::FLAGS]->getValue() : 0;
 check(($primedTntFlags & (1 << EntityMetadataFlags::IGNITED)) !== 0, "primed TntMinecart sets IGNITED flag");
 check($primedTntData[EntityMetadataProperties::FUSE_LENGTH]->getValue() === TntMinecart::DEFAULT_FUSE, "primed TntMinecart sets FUSE_LENGTH=80");
+
+[$zeroFuseCart] = $makeCartForReload(TntMinecart::class, Vector3::zero());
+$zeroFuseCart->prime(0);
+$zeroFuseData = $getAllNetDataMethod->invoke($zeroFuseCart);
+check($zeroFuseCart->isPrimed() && $zeroFuseData[EntityMetadataProperties::FUSE_LENGTH]->getValue() === 0, "a primed zero-tick fuse stays distinct from an inactive fuse");
 
 $reloadedTntRef = new ReflectionClass(TntMinecart::class);
 /** @var TntMinecart $reloadedTntCart */

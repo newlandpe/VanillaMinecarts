@@ -100,7 +100,8 @@ final class TntMinecart extends AbstractMinecart implements Explosive{
 	protected function syncNetworkData(EntityMetadataCollection $properties) : void{
 		parent::syncNetworkData($properties);
 		$properties->setGenericFlag(EntityMetadataFlags::IGNITED, $this->fuse >= 0);
-		$properties->setInt(EntityMetadataProperties::FUSE_LENGTH, max(0, $this->fuse));
+		// Preserve -1 for inactive TNT. Zero is the end of an active countdown.
+		$properties->setInt(EntityMetadataProperties::FUSE_LENGTH, $this->fuse);
 	}
 
 	protected function getRailDrag() : float{
