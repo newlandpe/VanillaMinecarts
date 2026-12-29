@@ -81,7 +81,7 @@ final class HopperMinecart extends AbstractMinecart implements InventoryHolder{
 
 	protected function initEntity(CompoundTag $nbt) : void{
 		parent::initEntity($nbt);
-		$this->inventory = new MinecartInventory($this, 5, WindowTypes::MINECART_HOPPER);
+		$this->inventory = new MinecartInventory($this, 5, WindowTypes::HOPPER);
 		$this->enabled = $nbt->getByte(self::TAG_ENABLED, 1) !== 0;
 
 		$itemsTag = $nbt->getListTag("Items");
@@ -117,7 +117,7 @@ final class HopperMinecart extends AbstractMinecart implements InventoryHolder{
 	protected function syncNetworkData(EntityMetadataCollection $properties) : void{
 		parent::syncNetworkData($properties);
 		$properties->setString(EntityMetadataProperties::INTERACTIVE_TAG, "action.interact.opencontainer");
-		$properties->setByte(EntityMetadataProperties::CONTAINER_TYPE, WindowTypes::MINECART_HOPPER);
+		$properties->setByte(EntityMetadataProperties::CONTAINER_TYPE, WindowTypes::HOPPER);
 		$properties->setInt(EntityMetadataProperties::CONTAINER_BASE_SIZE, 5);
 	}
 
