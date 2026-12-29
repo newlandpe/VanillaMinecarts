@@ -149,6 +149,20 @@ $offsetClosed->setValue($offsetDummy, true);
 $offset = $offsetDummy->getOffsetPosition(new Vector3(1.0, 64.0625, 1.0));
 check($offset->equals(new Vector3(1.0, 64.4125, 1.0)), "getOffsetPosition adds +0.35 Y offset");
 
+echo "-- AbstractMinecart vanilla rail yaw\n";
+$railNS = \pocketmine\block\VanillaBlocks::RAIL()->setShape(BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH);
+$railEW = \pocketmine\block\VanillaBlocks::RAIL()->setShape(BlockLegacyMetadata::RAIL_STRAIGHT_EAST_WEST);
+$railSE = \pocketmine\block\VanillaBlocks::RAIL()->setShape(BlockLegacyMetadata::RAIL_CURVE_SOUTHEAST);
+$railSW = \pocketmine\block\VanillaBlocks::RAIL()->setShape(BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST);
+$railNW = \pocketmine\block\VanillaBlocks::RAIL()->setShape(BlockLegacyMetadata::RAIL_CURVE_NORTHWEST);
+$railNE = \pocketmine\block\VanillaBlocks::RAIL()->setShape(BlockLegacyMetadata::RAIL_CURVE_NORTHEAST);
+check(abs(AbstractMinecart::yawForRail($railEW) - 0.0) < 0.001, "yawForRail E-W is 0 deg");
+check(abs(AbstractMinecart::yawForRail($railNS) - 90.0) < 0.001, "yawForRail N-S is 90 deg");
+check(abs(AbstractMinecart::yawForRail($railSE) - 315.0) < 0.001, "yawForRail curve SE is 315 deg");
+check(abs(AbstractMinecart::yawForRail($railSW) - 225.0) < 0.001, "yawForRail curve SW is 225 deg");
+check(abs(AbstractMinecart::yawForRail($railNW) - 135.0) < 0.001, "yawForRail curve NW is 135 deg");
+check(abs(AbstractMinecart::yawForRail($railNE) - 45.0) < 0.001, "yawForRail curve NE is 45 deg");
+
 echo "-- MinecartRegistry\n";
 $ref = new ReflectionClass(Minecart::class);
 /** @var Minecart $dummyA */
