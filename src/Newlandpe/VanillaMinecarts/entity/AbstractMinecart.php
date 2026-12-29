@@ -40,6 +40,7 @@ use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\math\Vector3;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
+use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataFlags;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use pocketmine\player\Player;
 use function abs;
@@ -82,6 +83,7 @@ abstract class AbstractMinecart extends Entity{
 	protected int $hurtTime = 0;
 	protected int $hurtDirection = 1;
 	protected float $damage = 0.0;
+	protected bool $onRail = false;
 	private ?Vector3 $activeDetectorRailPos = null;
 
 	/** @return array{array{int, int, int}, array{int, int, int}} */
@@ -128,13 +130,20 @@ abstract class AbstractMinecart extends Entity{
 		return $entity instanceof Player || $entity instanceof self || $entity instanceof Living;
 	}
 
+	public function getOffsetPosition(Vector3 $vector3) : Vector3{
+		return $vector3->add(0.0, 0.35, 0.0);
+	}
+
 	public function onCollideWithPlayer(Player $player) : void{
+		$this->setForceMovementUpdate();
 		$this->scheduleUpdate();
 	}
 
 	protected function syncNetworkData(EntityMetadataCollection $properties) : void{
 		parent::syncNetworkData($properties);
-		$properties->setInt(EntityMetadataProperties::HEALTH, (int) max(0, round(40.0 - $this->damage)));
+		$properties->setGenericFlag(EntityMetadataFlags::AFFECTED_BY_GRAVITY, false);
+		$properties->setGenericFlag(EntityMetadataFlags::STACKABLE, true);
+		$properties->setInt(EntityMetadataProperties::HEALTH, (int) min(40, round($this->damage)));
 		$properties->setInt(EntityMetadataProperties::HURT_TIME, $this->hurtTime);
 		$properties->setInt(EntityMetadataProperties::HURT_DIRECTION, $this->hurtDirection);
 	}
@@ -156,6 +165,7 @@ abstract class AbstractMinecart extends Entity{
 
 		$this->updateDetectorRail($rail instanceof DetectorRail ? $pos : null);
 
+		$this->onRail = $rail instanceof BaseRail;
 		if($rail instanceof BaseRail){
 			$this->moveOnRail($pos, $rail);
 			if($rail instanceof ActivatorRail && $rail->isPowered()){
@@ -190,6 +200,9 @@ abstract class AbstractMinecart extends Entity{
 		}
 
 		$childUpdate = $this->onMinecartTick($tickDiff);
+		if($this->onRail && ($childUpdate || $this->motion->lengthSquared() > 0.00001)){
+			$this->setForceMovementUpdate();
+		}
 
 		return $hasUpdate
 			|| $childUpdate
@@ -365,6 +378,7 @@ abstract class AbstractMinecart extends Entity{
 						$this->motion->y,
 						$this->motion->z + $dz * $factor * 0.08
 					);
+					$this->setForceMovementUpdate();
 					$this->scheduleUpdate();
 				}
 			}
