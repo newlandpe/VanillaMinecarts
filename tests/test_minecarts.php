@@ -29,16 +29,20 @@ use Newlandpe\VanillaMinecarts\item\HopperMinecartItem;
 use Newlandpe\VanillaMinecarts\item\TntMinecartItem;
 use Newlandpe\VanillaMinecarts\listener\MinecartListener;
 use Newlandpe\VanillaMinecarts\MinecartRegistry;
+use pocketmine\block\Block;
 use pocketmine\block\utils\RailConnectionInfo;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\crafting\CraftingManagerFromDataHelper;
 use pocketmine\data\bedrock\block\BlockLegacyMetadata;
+use pocketmine\entity\Entity;
 use pocketmine\entity\EntitySizeInfo;
+use pocketmine\entity\Location;
 use pocketmine\event\player\PlayerInteractEvent;
 use pocketmine\inventory\CreativeInventory;
 use pocketmine\item\Item;
 use pocketmine\item\StringToItemParser;
 use pocketmine\item\VanillaItems;
+use pocketmine\math\AxisAlignedBB;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
 use pocketmine\nbt\tag\CompoundTag;
@@ -48,7 +52,10 @@ use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataFlags;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use pocketmine\network\mcpe\protocol\types\inventory\WindowTypes;
+use pocketmine\player\GameMode;
 use pocketmine\player\Player;
+use pocketmine\timings\Timings;
+use pocketmine\world\World;
 
 $passed = 0;
 $failed = 0;
@@ -411,6 +418,105 @@ $closedProp->setValue($playerMock, true);
 (new ReflectionClass(Player::class))->getProperty("logger")->setValue($playerMock, new class extends \SimpleLogger{
 	public function log($level, $message) : void{}
 });
+
+echo "-- Minecart slope collisions\n";
+Timings::init();
+$track = new class extends World{
+	public int $dx;
+	public int $dz;
+	public int $shape;
+	public string $mode;
+	public ?Player $pusher = null;
+
+	public function __construct(){}
+	public function isLoaded() : bool{ return true; }
+	public function onEntityMoved(Entity $entity) : void{}
+
+	public function getNearbyEntities(AxisAlignedBB $bb, ?Entity $entity = null) : array{
+		return $this->pusher === null ? [] : [$this->pusher];
+	}
+
+	// Two consecutive ramps with a level approach and exit.
+	public function getBlockAt(int $x, int $y, int $z, bool $cached = true, bool $addToCache = true) : Block{
+		$i = $this->dx * $x + $this->dz * $z;
+		if($y !== max(0, min(2, $i))){
+			return VanillaBlocks::AIR();
+		}
+		if($i === 1 && $this->mode === "wall"){
+			return VanillaBlocks::STONE();
+		}
+		if(($i === 0 || $i === 1) && $this->mode === "powered"){
+			return VanillaBlocks::POWERED_RAIL()->setShape($this->shape)->setPowered(true);
+		}
+		$flat = $this->dx === 0 ? BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH : BlockLegacyMetadata::RAIL_STRAIGHT_EAST_WEST;
+		return VanillaBlocks::RAIL()->setShape($i === 0 || $i === 1 ? $this->shape : $flat);
+	}
+
+	public function getBlockCollisionBoxes(AxisAlignedBB $bb) : array{
+		$boxes = [];
+		if($this->mode === "wall"){
+			$boxes[] = AxisAlignedBB::one()->offset($this->dx, 1, $this->dz);
+		}
+		for($i = -2; $i <= 4; ++$i){
+			$box = AxisAlignedBB::one()->offset($i * $this->dx, max(0, min(2, $i)) - 1, $i * $this->dz);
+			if($bb->intersectsWith($box)){
+				$boxes[] = $box;
+			}
+		}
+		return $boxes;
+	}
+};
+$locationProp = $entityRef->getProperty("location");
+$cartRef = new ReflectionClass(Minecart::class);
+$changeMovement = $cartRef->getMethod("tryChangeMovement");
+$moveCart = $cartRef->getMethod("move");
+(new ReflectionProperty(Player::class, "gamemode"))->setValue($playerMock, GameMode::SURVIVAL);
+foreach([
+	BlockLegacyMetadata::RAIL_ASCENDING_EAST => [1, 0, 270],
+	BlockLegacyMetadata::RAIL_ASCENDING_WEST => [-1, 0, 90],
+	BlockLegacyMetadata::RAIL_ASCENDING_NORTH => [0, -1, 180],
+	BlockLegacyMetadata::RAIL_ASCENDING_SOUTH => [0, 1, 0],
+] as $shape => [$dx, $dz, $yaw]){
+	$track->shape = $shape;
+	$track->dx = $dx;
+	$track->dz = $dz;
+	foreach(["rider", "push", "downhill", "powered", "wall"] as $mode){
+		$track->mode = $mode;
+		$down = $mode === "downhill";
+		[$cart] = $makeCartForReload(Minecart::class, (new Vector3($dx, 0, $dz))->multiply($down ? -0.2 : ($mode === "powered" ? 0.15 : 0.0)));
+		$start = $down ? 2 : -1;
+		$locationProp->setValue($cart, new Location(0.5 + $dx * $start, $down ? 2.0625 : 0.0625, 0.5 + $dz * $start, $track, $yaw, 0));
+		$entityRef->getMethod("recalculateBoundingBox")->invoke($cart);
+		$entityRef->getProperty("id")->setValue($cart, 1);
+		$track->pusher = $mode === "push" ? $playerMock : null;
+		$closedProp->setValue($cart, false);
+		if($mode === "rider" || $mode === "wall"){
+			(new ReflectionProperty(Minecart::class, "rider"))->setValue($cart, $playerMock);
+			$cart->setRiderForwardInput(1.0);
+		}
+		try{
+			for($tick = 0; $tick < 50; ++$tick){
+				$pos = $cart->getLocation();
+				$locationProp->setValue($playerMock, new Location($pos->x - 0.7 * $dx, $pos->y, $pos->z - 0.7 * $dz, $track, $yaw, 0));
+				$changeMovement->invoke($cart);
+				$v = $cart->getMotion();
+				$moveCart->invoke($cart, $v->x, $v->y, $v->z);
+				$pos = $cart->getLocation();
+				$distance = ($pos->x - 0.5) * $dx + ($pos->z - 0.5) * $dz;
+				if($down ? $distance < -0.6 : $distance > 1.6){
+					break;
+				}
+			}
+			if($mode === "wall"){
+				check($distance >= 0.0 && $distance <= 0.011, "slope $shape stops before a blocked exit");
+			}else{
+				check($tick < 50 && abs($pos->y - ($down ? 0.0625 : 2.0625)) < 0.001, "slope $shape with $mode reaches level rail");
+			}
+		}finally{
+			$closedProp->setValue($cart, true);
+		}
+	}
+}
 
 echo "\n" . ($failed === 0 ? "ALL $passed TESTS PASSED\n" : "$failed FAILURE(S) out of " . ($passed + $failed) . "\n");
 exit($failed === 0 ? 0 : 1);

@@ -60,6 +60,7 @@ use const M_PI;
 abstract class AbstractMinecart extends Entity{
 
 	protected const MAX_SPEED = 0.4;
+	private const RAIL_OFFSET = 0.0625;
 	private const SLOPE_ACCEL = 0.0078125;
 	private const POWERED_BOOST = 0.06;
 
@@ -87,6 +88,8 @@ abstract class AbstractMinecart extends Entity{
 	protected float $damage = 0.0;
 	protected bool $onRail = false;
 	private bool $yawFlipped = false;
+	private float $slopeInsetX = 0.0;
+	private float $slopeInsetZ = 0.0;
 	private ?Vector3 $activeDetectorRailPos = null;
 
 	/** @return array{array{int, int, int}, array{int, int, int}} */
@@ -181,6 +184,7 @@ abstract class AbstractMinecart extends Entity{
 	}
 
 	protected function tryChangeMovement() : void{
+		$this->slopeInsetX = $this->slopeInsetZ = 0.0;
 		$this->checkEntityCollisions();
 
 		$world = $this->getWorld();
@@ -283,6 +287,22 @@ abstract class AbstractMinecart extends Entity{
 		parent::onDispose();
 	}
 
+	protected function move(float $dx, float $dy, float $dz) : void{
+		if($this->slopeInsetX === 0.0 && $this->slopeInsetZ === 0.0){
+			parent::move($dx, $dy, $dz);
+			return;
+		}
+
+		// Only the wheels follow the incline. The body overhangs the next support block.
+		$this->boundingBox = $this->boundingBox->contractedCopy($this->slopeInsetX, 0.0, $this->slopeInsetZ);
+		try{
+			parent::move($dx, $dy, $dz);
+		}finally{
+			$this->recalculateBoundingBox();
+			$this->slopeInsetX = $this->slopeInsetZ = 0.0;
+		}
+	}
+
 	private function moveOnRail(Vector3 $railPos, BaseRail $rail) : void{
 		$this->resetFallDistance();
 		$shape = ($rail instanceof Rail || $rail instanceof StraightOnlyRail)
@@ -290,18 +310,13 @@ abstract class AbstractMinecart extends Entity{
 			: BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH;
 		[$exit0, $exit1] = self::railExits($shape);
 
-		if($rail instanceof PoweredRail && !$rail->isPowered()){
-			$targetY = $railPos->y + 0.0625;
-			if($this->motion->x * $this->motion->x + $this->motion->z * $this->motion->z < 0.0009){
-				$this->motion = new Vector3(0.0, $targetY - $this->location->y, 0.0);
-			}else{
-				$this->motion = new Vector3($this->motion->x * 0.5, $targetY - $this->location->y, $this->motion->z * 0.5);
-			}
-			return;
-		}
-
 		$mx = $this->motion->x;
 		$mz = $this->motion->z;
+		if($rail instanceof PoweredRail && !$rail->isPowered()){
+			$brake = $mx * $mx + $mz * $mz < 0.0009 ? 0.0 : 0.5;
+			$this->setRailMotion($railPos, $exit1, $mx * $brake, $mz * $brake);
+			return;
+		}
 
 		// Gravity along ascending slopes pulls downhill toward exit0
 		if($exit1[1] !== 0){
@@ -378,14 +393,28 @@ abstract class AbstractMinecart extends Entity{
 			}
 		}
 
-		$targetY = $railPos->y + 0.0625;
-		if($exit1[1] !== 0){
-			$targetY += max(0.0, min(1.0, $progress));
-		}
-		$my = $targetY - $this->location->y;
-
 		$drag = $this->getRailDrag();
-		$this->motion = new Vector3($mx * $drag, $my, $mz * $drag);
+		$this->setRailMotion($railPos, $exit1, $mx * $drag, $mz * $drag);
+	}
+
+	/** @param array{int, int, int} $exit */
+	private function setRailMotion(Vector3 $railPos, array $exit, float $mx, float $mz) : void{
+		$targetY = $railPos->y + self::RAIL_OFFSET;
+		if($exit[1] !== 0){
+			// PocketMine resolves Y before X/Z. Project the destination onto the uphill axis.
+			$x = $this->location->x + $mx - ($railPos->x + 0.5);
+			$z = $this->location->z + $mz - ($railPos->z + 0.5);
+			$progress = 0.5 + $x * $exit[0] + $z * $exit[2];
+			$targetY += max(0.0, min(1.0, $progress));
+
+			// Keep the full hitbox when a wall blocks the upper exit.
+			if(!$this->getWorld()->getBlock($railPos->add($exit[0], 1, $exit[2]))->isSolid()){
+				$inset = $this->size->getWidth() / 2 - self::RAIL_OFFSET;
+				$this->slopeInsetX = abs($exit[0]) * $inset;
+				$this->slopeInsetZ = abs($exit[2]) * $inset;
+			}
+		}
+		$this->motion = new Vector3($mx, $targetY - $this->location->y, $mz);
 	}
 
 	private function updateYawFromDirection(float $dx, float $dz) : void{
