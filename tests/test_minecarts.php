@@ -311,10 +311,10 @@ check($stationaryHopperCart->hasNoClientPredictions() === true, "stationary Hopp
 check(($stationaryHopperFlags & (1 << EntityMetadataFlags::NO_AI)) !== 0, "stationary HopperMinecart sets NO_AI flag");
 check(($stationaryHopperFlags & (1 << EntityMetadataFlags::AFFECTED_BY_GRAVITY)) === 0, "stationary HopperMinecart leaves AFFECTED_BY_GRAVITY unset");
 check($stationaryHopperData[EntityMetadataProperties::INTERACTIVE_TAG]->getValue() === "action.interact.opencontainer", "stationary HopperMinecart sets opencontainer interactive tag");
-check($stationaryHopperData[EntityMetadataProperties::CONTAINER_TYPE]->getValue() === WindowTypes::MINECART_HOPPER, "stationary HopperMinecart sets CONTAINER_TYPE=MINECART_HOPPER");
+check($stationaryHopperData[EntityMetadataProperties::CONTAINER_TYPE]->getValue() === WindowTypes::HOPPER, "stationary HopperMinecart sets CONTAINER_TYPE=HOPPER");
 check($stationaryHopperData[EntityMetadataProperties::CONTAINER_BASE_SIZE]->getValue() === 5, "stationary HopperMinecart sets CONTAINER_BASE_SIZE=5");
 check($stationaryHopperCart->getInventory()->getSize() === 5, "HopperMinecart inventory size is 5");
-check($stationaryHopperCart->getInventory()->getWindowType() === WindowTypes::MINECART_HOPPER, "HopperMinecart inventory window type is MINECART_HOPPER");
+check($stationaryHopperCart->getInventory()->getWindowType() === WindowTypes::HOPPER, "HopperMinecart inventory window type is HOPPER");
 check($stationaryHopperCart->isEnabled() === true, "HopperMinecart is enabled by default on reload");
 
 $hopperActivatorMethod = (new ReflectionClass(HopperMinecart::class))->getMethod("onActivatorRail");
