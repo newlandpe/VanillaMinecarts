@@ -1,6 +1,4 @@
-# <img src=".github/logo.png" align="right" width="128" alt="VanillaMinecarts logo">VanillaMinecarts
-
-[![Build](https://github.com/newlandpe/VanillaMinecarts/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/VanillaMinecarts/actions/workflows/build.yml)
+# <img src=".github/logo.png" align="right" width="128" alt="VanillaMinecarts logo">VanillaMinecarts [![Build](https://github.com/newlandpe/VanillaMinecarts/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/VanillaMinecarts/actions/workflows/build.yml)
 
 A PocketMine-MP 5.x plugin that implements vanilla rideable minecarts (`minecraft:minecart`), chest minecarts (`minecraft:chest_minecart`), hopper minecarts (`minecraft:hopper_minecart`), and TNT minecarts (`minecraft:tnt_minecart`) with rail physics, native container UI, hoppers, redstone rails, and mob pickup.
 
