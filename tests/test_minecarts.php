@@ -20,6 +20,7 @@ spl_autoload_register(static function(string $class) use ($prefix) : void{
 });
 
 use Newlandpe\VanillaMinecarts\entity\AbstractMinecart;
+use Newlandpe\VanillaMinecarts\entity\ChestMinecart;
 use Newlandpe\VanillaMinecarts\entity\Minecart;
 use Newlandpe\VanillaMinecarts\item\ChestMinecartItem;
 use Newlandpe\VanillaMinecarts\listener\MinecartListener;
@@ -28,6 +29,7 @@ use pocketmine\block\utils\RailConnectionInfo;
 use pocketmine\block\VanillaBlocks;
 use pocketmine\crafting\CraftingManagerFromDataHelper;
 use pocketmine\data\bedrock\block\BlockLegacyMetadata;
+use pocketmine\entity\EntitySizeInfo;
 use pocketmine\event\player\PlayerInteractEvent;
 use pocketmine\inventory\CreativeInventory;
 use pocketmine\item\Item;
@@ -35,8 +37,12 @@ use pocketmine\item\StringToItemParser;
 use pocketmine\item\VanillaItems;
 use pocketmine\math\Facing;
 use pocketmine\math\Vector3;
+use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\protocol\ContainerOpenPacket;
+use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
+use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataFlags;
+use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use pocketmine\network\mcpe\protocol\types\inventory\WindowTypes;
 use pocketmine\player\Player;
 
@@ -162,6 +168,54 @@ check(abs(AbstractMinecart::yawForRail($railSE) - 315.0) < 0.001, "yawForRail cu
 check(abs(AbstractMinecart::yawForRail($railSW) - 225.0) < 0.001, "yawForRail curve SW is 225 deg");
 check(abs(AbstractMinecart::yawForRail($railNW) - 135.0) < 0.001, "yawForRail curve NW is 135 deg");
 check(abs(AbstractMinecart::yawForRail($railNE) - 45.0) < 0.001, "yawForRail curve NE is 45 deg");
+
+echo "-- AbstractMinecart initial metadata sync on NBT reload\n";
+$entityRef = new ReflectionClass(\pocketmine\entity\Entity::class);
+$sizeProp = $entityRef->getProperty("size");
+$netPropsProp = $entityRef->getProperty("networkProperties");
+$motionProp = $entityRef->getProperty("motion");
+$getAllNetDataMethod = $entityRef->getMethod("getAllNetworkData");
+
+$makeCartForReload = static function(string $class, Vector3 $motion) use ($offsetClosed, $sizeProp, $netPropsProp, $motionProp, $getAllNetDataMethod) : array{
+	$cartRef = new ReflectionClass($class);
+	/** @var AbstractMinecart $cart */
+	$cart = $cartRef->newInstanceWithoutConstructor();
+	$offsetClosed->setValue($cart, true);
+	$sizeProp->setValue($cart, new EntitySizeInfo(0.7, 0.98));
+	$netPropsProp->setValue($cart, new EntityMetadataCollection());
+	$motionProp->setValue($cart, $motion);
+	$cartRef->getMethod("initEntity")->invoke($cart, CompoundTag::create()->setByte("OnGround", 1));
+	/** @var array<int, \pocketmine\network\mcpe\protocol\types\entity\MetadataProperty> $data */
+	$data = $getAllNetDataMethod->invoke($cart);
+	return [$cart, $data];
+};
+
+[$stationaryCart, $stationaryData] = $makeCartForReload(Minecart::class, Vector3::zero());
+$stationaryFlags = isset($stationaryData[EntityMetadataProperties::FLAGS]) ? $stationaryData[EntityMetadataProperties::FLAGS]->getValue() : 0;
+check($stationaryCart->hasNoClientPredictions() === true, "stationary Minecart disables client predictions on reload");
+check(count($stationaryData) > 0, "stationary Minecart getAllNetworkData() is non-empty");
+check(($stationaryFlags & (1 << EntityMetadataFlags::NO_AI)) !== 0, "stationary Minecart sets NO_AI flag");
+check(($stationaryFlags & (1 << EntityMetadataFlags::AFFECTED_BY_GRAVITY)) === 0, "stationary Minecart leaves AFFECTED_BY_GRAVITY unset");
+check(abs($stationaryData[EntityMetadataProperties::BOUNDING_BOX_HEIGHT]->getValue() - 0.7) < 0.001, "stationary Minecart sets BOUNDING_BOX_HEIGHT=0.7");
+check(abs($stationaryData[EntityMetadataProperties::BOUNDING_BOX_WIDTH]->getValue() - 0.98) < 0.001, "stationary Minecart sets BOUNDING_BOX_WIDTH=0.98");
+check($stationaryData[EntityMetadataProperties::INTERACTIVE_TAG]->getValue() === "action.interact.ride.minecart", "stationary Minecart sets ride interactive tag");
+
+[$stationaryChestCart, $stationaryChestData] = $makeCartForReload(ChestMinecart::class, Vector3::zero());
+$stationaryChestFlags = isset($stationaryChestData[EntityMetadataProperties::FLAGS]) ? $stationaryChestData[EntityMetadataProperties::FLAGS]->getValue() : 0;
+check($stationaryChestCart->hasNoClientPredictions() === true, "stationary ChestMinecart disables client predictions on reload");
+check(count($stationaryChestData) > 0, "stationary ChestMinecart getAllNetworkData() is non-empty");
+check(($stationaryChestFlags & (1 << EntityMetadataFlags::NO_AI)) !== 0, "stationary ChestMinecart sets NO_AI flag");
+check(($stationaryChestFlags & (1 << EntityMetadataFlags::AFFECTED_BY_GRAVITY)) === 0, "stationary ChestMinecart leaves AFFECTED_BY_GRAVITY unset");
+check($stationaryChestData[EntityMetadataProperties::INTERACTIVE_TAG]->getValue() === "action.interact.opencontainer", "stationary ChestMinecart sets opencontainer interactive tag");
+check($stationaryChestData[EntityMetadataProperties::CONTAINER_TYPE]->getValue() === WindowTypes::CONTAINER, "stationary ChestMinecart sets CONTAINER_TYPE");
+check($stationaryChestData[EntityMetadataProperties::CONTAINER_BASE_SIZE]->getValue() === 27, "stationary ChestMinecart sets CONTAINER_BASE_SIZE=27");
+
+[$movingCart, $movingData] = $makeCartForReload(Minecart::class, new Vector3(0.2, 0.0, 0.0));
+$movingFlags = isset($movingData[EntityMetadataProperties::FLAGS]) ? $movingData[EntityMetadataProperties::FLAGS]->getValue() : 0;
+check($movingCart->hasNoClientPredictions() === false, "moving Minecart keeps client predictions enabled on reload");
+check(count($movingData) > 0, "moving Minecart getAllNetworkData() is non-empty");
+check(($movingFlags & (1 << EntityMetadataFlags::NO_AI)) === 0, "moving Minecart leaves NO_AI flag unset");
+check(($movingFlags & (1 << EntityMetadataFlags::AFFECTED_BY_GRAVITY)) === 0, "moving Minecart leaves AFFECTED_BY_GRAVITY unset");
 
 echo "-- MinecartRegistry\n";
 $ref = new ReflectionClass(Minecart::class);
