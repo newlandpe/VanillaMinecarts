@@ -21,8 +21,10 @@ spl_autoload_register(static function(string $class) use ($prefix) : void{
 
 use Newlandpe\VanillaMinecarts\entity\AbstractMinecart;
 use Newlandpe\VanillaMinecarts\entity\ChestMinecart;
+use Newlandpe\VanillaMinecarts\entity\HopperMinecart;
 use Newlandpe\VanillaMinecarts\entity\Minecart;
 use Newlandpe\VanillaMinecarts\item\ChestMinecartItem;
+use Newlandpe\VanillaMinecarts\item\HopperMinecartItem;
 use Newlandpe\VanillaMinecarts\listener\MinecartListener;
 use Newlandpe\VanillaMinecarts\MinecartRegistry;
 use pocketmine\block\utils\RailConnectionInfo;
@@ -106,6 +108,44 @@ foreach($crafting->matchRecipeByOutputs([$item]) as $recipe){
 	break;
 }
 check($foundRecipe, "CraftingManager resolves recipe producing ChestMinecartItem");
+
+echo "-- HopperMinecartItem registration\n";
+HopperMinecartItem::register();
+HopperMinecartItem::register(); // idempotent check
+$hopperItem = HopperMinecartItem::create();
+check($hopperItem->getMaxStackSize() === 1, "hopper minecart max stack size is 1");
+check(StringToItemParser::getInstance()->parse("hopper_minecart")?->equals($hopperItem) === true, "StringToItemParser parses hopper_minecart");
+check(StringToItemParser::getInstance()->parse("minecart_with_hopper")?->equals($hopperItem) === true, "StringToItemParser parses minecart_with_hopper");
+
+$hopperNet = $tc->coreItemStackToNet($hopperItem);
+$hopperBack = $tc->netItemStackToCore($hopperNet);
+check($hopperNet->getId() === 536, "network item id is 536 (minecraft:hopper_minecart)");
+check($hopperBack->equals($hopperItem) && $hopperBack instanceof HopperMinecartItem, "TypeConverter roundtrip returns HopperMinecartItem");
+
+$hopperNbt = $hopperItem->nbtSerialize();
+$hopperFromNbt = Item::nbtDeserialize($hopperNbt);
+check($hopperFromNbt->equals($hopperItem) && $hopperFromNbt instanceof HopperMinecartItem, "NBT roundtrip returns HopperMinecartItem");
+
+check($creative->contains($hopperItem), "CreativeInventory contains HopperMinecartItem");
+$hmGroup = null;
+foreach($creative->getAllEntries() as $entry){
+	if($entry->getItem()->equals($hopperItem, false, false)){
+		$hmGroup = $entry->getGroup();
+	}
+}
+check($mcGroup !== null && $hmGroup === $mcGroup, "HopperMinecartItem creative group matches VanillaItems::MINECART()");
+
+echo "-- HopperMinecartItem crafting recipe\n";
+$beforeHopperCount = count($crafting->getShapelessRecipes());
+HopperMinecartItem::registerRecipe($crafting);
+$afterHopperCount = count($crafting->getShapelessRecipes());
+check($afterHopperCount >= $beforeHopperCount, "hopper minecart shapeless recipe registered cleanly");
+$foundHopperRecipe = false;
+foreach($crafting->matchRecipeByOutputs([$hopperItem]) as $recipe){
+	$foundHopperRecipe = true;
+	break;
+}
+check($foundHopperRecipe, "CraftingManager resolves recipe producing HopperMinecartItem");
 
 echo "-- Rail exits matrix\n";
 $allShapes = [
@@ -216,6 +256,35 @@ check($movingCart->hasNoClientPredictions() === false, "moving Minecart keeps cl
 check(count($movingData) > 0, "moving Minecart getAllNetworkData() is non-empty");
 check(($movingFlags & (1 << EntityMetadataFlags::NO_AI)) === 0, "moving Minecart leaves NO_AI flag unset");
 check(($movingFlags & (1 << EntityMetadataFlags::AFFECTED_BY_GRAVITY)) === 0, "moving Minecart leaves AFFECTED_BY_GRAVITY unset");
+
+echo "-- HopperMinecart NBT reload and activator rail toggle\n";
+[$stationaryHopperCart, $stationaryHopperData] = $makeCartForReload(HopperMinecart::class, Vector3::zero());
+$stationaryHopperFlags = isset($stationaryHopperData[EntityMetadataProperties::FLAGS]) ? $stationaryHopperData[EntityMetadataProperties::FLAGS]->getValue() : 0;
+check($stationaryHopperCart->hasNoClientPredictions() === true, "stationary HopperMinecart disables client predictions on reload");
+check(($stationaryHopperFlags & (1 << EntityMetadataFlags::NO_AI)) !== 0, "stationary HopperMinecart sets NO_AI flag");
+check(($stationaryHopperFlags & (1 << EntityMetadataFlags::AFFECTED_BY_GRAVITY)) === 0, "stationary HopperMinecart leaves AFFECTED_BY_GRAVITY unset");
+check($stationaryHopperData[EntityMetadataProperties::INTERACTIVE_TAG]->getValue() === "action.interact.opencontainer", "stationary HopperMinecart sets opencontainer interactive tag");
+check($stationaryHopperData[EntityMetadataProperties::CONTAINER_TYPE]->getValue() === WindowTypes::MINECART_HOPPER, "stationary HopperMinecart sets CONTAINER_TYPE=MINECART_HOPPER");
+check($stationaryHopperData[EntityMetadataProperties::CONTAINER_BASE_SIZE]->getValue() === 5, "stationary HopperMinecart sets CONTAINER_BASE_SIZE=5");
+check($stationaryHopperCart->getInventory()->getSize() === 5, "HopperMinecart inventory size is 5");
+check($stationaryHopperCart->getInventory()->getWindowType() === WindowTypes::MINECART_HOPPER, "HopperMinecart inventory window type is MINECART_HOPPER");
+check($stationaryHopperCart->isEnabled() === true, "HopperMinecart is enabled by default on reload");
+
+$hopperActivatorMethod = (new ReflectionClass(HopperMinecart::class))->getMethod("onActivatorRail");
+$hopperActivatorMethod->invoke($stationaryHopperCart, true);
+check($stationaryHopperCart->isEnabled() === false, "powered activator rail disables HopperMinecart");
+$hopperActivatorMethod->invoke($stationaryHopperCart, false);
+check($stationaryHopperCart->isEnabled() === true, "unpowered activator rail re-enables HopperMinecart");
+
+$disabledHopperRef = new ReflectionClass(HopperMinecart::class);
+/** @var HopperMinecart $disabledHopperCart */
+$disabledHopperCart = $disabledHopperRef->newInstanceWithoutConstructor();
+$offsetClosed->setValue($disabledHopperCart, true);
+$sizeProp->setValue($disabledHopperCart, new EntitySizeInfo(0.7, 0.98));
+$netPropsProp->setValue($disabledHopperCart, new EntityMetadataCollection());
+$motionProp->setValue($disabledHopperCart, Vector3::zero());
+$disabledHopperRef->getMethod("initEntity")->invoke($disabledHopperCart, CompoundTag::create()->setByte("OnGround", 1)->setByte("Enabled", 0));
+check($disabledHopperCart->isEnabled() === false, "HopperMinecart restores Enabled=0 from NBT");
 
 echo "-- MinecartRegistry\n";
 $ref = new ReflectionClass(Minecart::class);
