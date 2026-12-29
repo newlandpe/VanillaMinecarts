@@ -1,4 +1,8 @@
 /build/
 /*.phar
 /vendor/
+/composer.lock
+/.golem/
+coverage.log
+coverage.xml
 .phpunit.result.cache
