@@ -40,6 +40,7 @@ use pocketmine\network\mcpe\protocol\SetActorLinkPacket;
 use pocketmine\network\mcpe\protocol\types\entity\Attribute as NetworkAttribute;
 use pocketmine\network\mcpe\protocol\types\entity\EntityIds;
 use pocketmine\network\mcpe\protocol\types\entity\EntityLink;
+use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataFlags;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use pocketmine\network\mcpe\protocol\types\entity\PropertySyncData;
@@ -73,9 +74,16 @@ final class Minecart extends AbstractMinecart{
 		return $this->rider;
 	}
 
+	protected function syncNetworkData(EntityMetadataCollection $properties) : void{
+		parent::syncNetworkData($properties);
+		$properties->setString(EntityMetadataProperties::INTERACTIVE_TAG, $this->rider === null ? "action.interact.ride.minecart" : "");
+		$properties->setByte(EntityMetadataProperties::CONTROLLING_RIDER_SEAT_NUMBER, 0);
+	}
+
 	public function setRiderForwardInput(float $input) : void{
 		$this->riderForwardInput = $input;
 		if($input > 0.01){
+			$this->setForceMovementUpdate();
 			$this->scheduleUpdate();
 		}
 	}
@@ -100,10 +108,16 @@ final class Minecart extends AbstractMinecart{
 		$props = $entity->getNetworkProperties();
 		$props->setVector3(
 			EntityMetadataProperties::RIDER_SEAT_POSITION,
-			$entity instanceof Player ? new Vector3(0.0, 1.02, 0.0) : new Vector3(0.0, 0.35, 0.0)
+			$entity instanceof Player ? new Vector3(0.0, 1.0, 0.0) : new Vector3(0.0, 0.35, 0.0)
 		);
 		$props->setGenericFlag(EntityMetadataFlags::RIDING, true);
+		$props->setGenericFlag(EntityMetadataFlags::SADDLED, true);
+		if($entity instanceof Player){
+			$props->setGenericFlag(EntityMetadataFlags::WASD_CONTROLLED, true);
+		}
 		$props->setByte(EntityMetadataProperties::RIDER_ROTATION_LOCKED, 0);
+		$entity->sendData(null, $props->getDirty());
+		$props->clearDirtyProperties();
 
 		if(!$entity instanceof Player){
 			$this->riderHadGravity = $entity->hasGravity();
@@ -111,7 +125,9 @@ final class Minecart extends AbstractMinecart{
 			$entity->setMotion(Vector3::zero());
 		}
 
+		$this->networkPropertiesDirty = true;
 		$this->broadcastLink(EntityLink::TYPE_RIDER, $entity);
+		$this->setForceMovementUpdate();
 		$this->scheduleUpdate();
 		return true;
 	}
@@ -126,9 +142,19 @@ final class Minecart extends AbstractMinecart{
 		$this->riderForwardInput = 0.0;
 		$this->dismountCooldown = $fromActivatorRail ? 40 : 20;
 		MinecartRegistry::unbind($rider->getId(), $this);
+		$this->networkPropertiesDirty = true;
 
 		if(!$rider->isClosed()){
-			$rider->getNetworkProperties()->setGenericFlag(EntityMetadataFlags::RIDING, false);
+			$props = $rider->getNetworkProperties();
+			$props->setGenericFlag(EntityMetadataFlags::RIDING, false);
+			$props->setGenericFlag(EntityMetadataFlags::SADDLED, false);
+			if($rider instanceof Player){
+				$props->setGenericFlag(EntityMetadataFlags::WASD_CONTROLLED, false);
+			}
+			$props->setVector3(EntityMetadataProperties::RIDER_SEAT_POSITION, Vector3::zero());
+			$rider->sendData(null, $props->getDirty());
+			$props->clearDirtyProperties();
+
 			$this->broadcastLink(EntityLink::TYPE_REMOVE, $rider);
 
 			$dismountPos = $this->location->add(0.0, 0.5, 0.0);
@@ -241,6 +267,7 @@ final class Minecart extends AbstractMinecart{
 				return false;
 			}
 
+			$this->setForceMovementUpdate();
 			if($rider instanceof Player){
 				$rider->resetFallDistance();
 			}else{
@@ -272,7 +299,7 @@ final class Minecart extends AbstractMinecart{
 			$rider->getId(),
 			$linkType,
 			true,
-			false,
+			$rider instanceof Player,
 			0.0
 		));
 		$recipients = $this->getViewers();
