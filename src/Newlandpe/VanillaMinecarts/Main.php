@@ -27,8 +27,10 @@ declare(strict_types=1);
 namespace Newlandpe\VanillaMinecarts;
 
 use Newlandpe\VanillaMinecarts\entity\ChestMinecart;
+use Newlandpe\VanillaMinecarts\entity\HopperMinecart;
 use Newlandpe\VanillaMinecarts\entity\Minecart;
 use Newlandpe\VanillaMinecarts\item\ChestMinecartItem;
+use Newlandpe\VanillaMinecarts\item\HopperMinecartItem;
 use Newlandpe\VanillaMinecarts\listener\MinecartListener;
 use pocketmine\entity\EntityDataHelper;
 use pocketmine\entity\EntityFactory;
@@ -41,6 +43,7 @@ final class Main extends PluginBase{
 
 	protected function onLoad() : void{
 		ChestMinecartItem::register();
+		HopperMinecartItem::register();
 
 		$entityFactory = EntityFactory::getInstance();
 		$entityFactory->register(
@@ -53,10 +56,17 @@ final class Main extends PluginBase{
 			static fn(World $world, CompoundTag $nbt) : ChestMinecart => new ChestMinecart(EntityDataHelper::parseLocation($nbt, $world), $nbt),
 			["ChestMinecart", EntityIds::CHEST_MINECART]
 		);
+		$entityFactory->register(
+			HopperMinecart::class,
+			static fn(World $world, CompoundTag $nbt) : HopperMinecart => new HopperMinecart(EntityDataHelper::parseLocation($nbt, $world), $nbt),
+			["HopperMinecart", EntityIds::HOPPER_MINECART]
+		);
 	}
 
 	protected function onEnable() : void{
-		ChestMinecartItem::registerRecipe($this->getServer()->getCraftingManager());
+		$crafting = $this->getServer()->getCraftingManager();
+		ChestMinecartItem::registerRecipe($crafting);
+		HopperMinecartItem::registerRecipe($crafting);
 		$this->getServer()->getPluginManager()->registerEvents(new MinecartListener(), $this);
 	}
 
