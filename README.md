@@ -1,6 +1,4 @@
-<img src=".github/logo.png" align="right" width="128" alt="VanillaMinecarts logo">
-
-# VanillaMinecarts
+# <img src=".github/logo.png" align="right" width="128" alt="VanillaMinecarts logo">VanillaMinecarts
 
 [![Build](https://github.com/newlandpe/VanillaMinecarts/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/VanillaMinecarts/actions/workflows/build.yml)
 
