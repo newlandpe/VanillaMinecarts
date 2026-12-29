@@ -213,7 +213,7 @@ final class HopperMinecart extends AbstractMinecart implements InventoryHolder{
 			$this->location->y,
 			$this->location->z - 0.75,
 			$this->location->x + 0.75,
-			$this->location->y + 1.5,
+			$this->location->y + 2.0,
 			$this->location->z + 0.75
 		);
 		foreach($this->getWorld()->getNearbyEntities($suckBB, $this) as $entity){
