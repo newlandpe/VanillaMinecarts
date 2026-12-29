@@ -523,5 +523,86 @@ foreach([
 	}
 }
 
+echo "-- Minecart turns\n";
+$bend = new class extends World{
+	/** @var array<int, array<int, int>> */
+	public array $rails = [];
+
+	public function __construct(){}
+	public function isLoaded() : bool{ return true; }
+	public function onEntityMoved(Entity $entity) : void{}
+	public function getNearbyEntities(AxisAlignedBB $bb, ?Entity $entity = null) : array{ return []; }
+	public function getBlockCollisionBoxes(AxisAlignedBB $bb) : array{ return []; }
+
+	public function getBlockAt(int $x, int $y, int $z, bool $cached = true, bool $addToCache = true) : Block{
+		return $y === 0 && isset($this->rails[$x][$z])
+			? VanillaBlocks::RAIL()->setShape($this->rails[$x][$z])
+			: VanillaBlocks::AIR();
+	}
+};
+
+$ns = BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH;
+$ew = BlockLegacyMetadata::RAIL_STRAIGHT_EAST_WEST;
+$se = BlockLegacyMetadata::RAIL_CURVE_SOUTHEAST;
+$sw = BlockLegacyMetadata::RAIL_CURVE_SOUTHWEST;
+$nw = BlockLegacyMetadata::RAIL_CURVE_NORTHWEST;
+$ne = BlockLegacyMetadata::RAIL_CURVE_NORTHEAST;
+foreach([
+	"SE" => [[0, 1, $ns], [0, 0, $se], [1, 0, $ew]],
+	"SW" => [[0, 1, $ns], [0, 0, $sw], [-1, 0, $ew]],
+	"NW" => [[0, -1, $ns], [0, 0, $nw], [-1, 0, $ew]],
+	"NE" => [[0, -1, $ns], [0, 0, $ne], [1, 0, $ew]],
+	"U-turn north" => [[0, -1, $ns], [0, 0, $ne], [1, 0, $nw], [1, -1, $ns]],
+	"U-turn east" => [[1, 0, $ew], [0, 0, $se], [0, 1, $ne], [1, 1, $ew]],
+	"U-turn west" => [[-1, 0, $ew], [0, 0, $sw], [0, 1, $nw], [-1, 1, $ew]],
+	"U-turn south" => [[0, 1, $ns], [0, 0, $se], [1, 0, $sw], [1, 1, $ns]],
+	"S-turn" => [[0, 1, $ns], [0, 0, $se], [1, 0, $nw], [1, -1, $ns]],
+] as $label => $route){
+	$bend->rails = [];
+	foreach($route as [$x, $z, $shape]){
+		$bend->rails[$x][$z] = $shape;
+	}
+	foreach([$route, array_reverse($route)] as $reverse => $path){
+		[$x, $z] = $path[0];
+		[$endX, $endZ] = $path[count($path) - 1];
+		$dir = new Vector3($path[1][0] - $x, 0, $path[1][1] - $z);
+		foreach([[0.15, true], [0.4, true], [0.15, false], [0.4, false]] as [$speed, $riding]){
+			$failures = 0;
+			foreach([0.0, 0.1, 0.2, 0.3, 0.4] as $offset){
+				[$cart] = $makeCartForReload(Minecart::class, $dir->multiply($speed));
+				$locationProp->setValue($cart, new Location($x + 0.5 + $dir->x * $offset, 0.0625, $z + 0.5 + $dir->z * $offset, $bend, 0, 0));
+				$entityRef->getMethod("recalculateBoundingBox")->invoke($cart);
+				$entityRef->getProperty("id")->setValue($cart, 1);
+				$closedProp->setValue($cart, false);
+				if($riding){
+					$yaw = rad2deg(atan2(-$dir->x, $dir->z));
+					$locationProp->setValue($playerMock, new Location(0, 0, 0, $bend, $yaw, 0));
+					$cartRef->getProperty("rider")->setValue($cart, $playerMock);
+					$cart->setRiderForwardInput(1.0);
+				}
+				try{
+					for($tick = 0; $tick < 35; ++$tick){
+						$changeMovement->invoke($cart);
+						$v = $cart->getMotion();
+						$moveCart->invoke($cart, $v->x, $v->y, $v->z);
+						$pos = $cart->getLocation()->floor();
+						if($pos->x == $endX && $pos->z == $endZ){
+							continue 2;
+						}
+						if(!isset($bend->rails[(int) $pos->x][(int) $pos->z])){
+							break;
+						}
+					}
+					++$failures;
+				}finally{
+					$closedProp->setValue($cart, true);
+				}
+			}
+			$mode = $riding ? "ridden" : "empty";
+			check($failures === 0, "$label direction $reverse $mode at $speed blocks/tick ($failures missed exits)");
+		}
+	}
+}
+
 echo "\n" . ($failed === 0 ? "ALL $passed TESTS PASSED\n" : "$failed FAILURE(S) out of " . ($passed + $failed) . "\n");
 exit($failed === 0 ? 0 : 1);

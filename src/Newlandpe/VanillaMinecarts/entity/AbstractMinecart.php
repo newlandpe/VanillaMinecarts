@@ -90,6 +90,7 @@ abstract class AbstractMinecart extends Entity{
 	private bool $yawFlipped = false;
 	private float $slopeInsetX = 0.0;
 	private float $slopeInsetZ = 0.0;
+	private ?Vector3 $previousRailPos = null;
 	private ?Vector3 $activeDetectorRailPos = null;
 
 	/** @return array{array{int, int, int}, array{int, int, int}} */
@@ -204,10 +205,12 @@ abstract class AbstractMinecart extends Entity{
 		$this->onRail = $rail instanceof BaseRail;
 		if($rail instanceof BaseRail){
 			$this->moveOnRail($pos, $rail);
+			$this->previousRailPos = $pos;
 			if($rail instanceof ActivatorRail){
 				$this->onActivatorRail($rail->isPowered());
 			}
 		}else{
+			$this->previousRailPos = null;
 			if($this->motion->x * $this->motion->x + $this->motion->z * $this->motion->z > 0.001){
 				$this->updateYawFromDirection($this->motion->x, $this->motion->z);
 			}
@@ -334,7 +337,19 @@ abstract class AbstractMinecart extends Entity{
 		$railLen = sqrt($dx * $dx + $dz * $dz);
 		$speed = 0.0;
 		if($railLen > 0.0){
-			if($mx * $dx + $mz * $dz < 0.0){
+			$reverse = $mx * $dx + $mz * $dz < 0.0;
+			// The diagonals of consecutive bends in a U-turn are perpendicular.
+			// Use the actual entry edge before rider input can reverse the turn.
+			if($dx !== 0.0 && $dz !== 0.0 && $this->previousRailPos !== null){
+				$fromX = $this->previousRailPos->x - $railPos->x;
+				$fromZ = $this->previousRailPos->z - $railPos->z;
+				if($fromX == $exit0[0] && $fromZ == $exit0[2]){
+					$reverse = false;
+				}elseif($fromX == $exit1[0] && $fromZ == $exit1[2]){
+					$reverse = true;
+				}
+			}
+			if($reverse){
 				$dx = -$dx;
 				$dz = -$dz;
 			}
