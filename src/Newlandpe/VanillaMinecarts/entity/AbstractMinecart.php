@@ -39,6 +39,7 @@ use pocketmine\entity\Living;
 use pocketmine\event\entity\EntityDamageByEntityEvent;
 use pocketmine\event\entity\EntityDamageEvent;
 use pocketmine\math\Vector3;
+use pocketmine\nbt\tag\CompoundTag;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataCollection;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataFlags;
 use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
@@ -150,6 +151,14 @@ abstract class AbstractMinecart extends Entity{
 	public function onCollideWithPlayer(Player $player) : void{
 		$this->setForceMovementUpdate();
 		$this->scheduleUpdate();
+	}
+
+	protected function initEntity(CompoundTag $nbt) : void{
+		parent::initEntity($nbt);
+		if($this->motion->lengthSquared() === 0.0){
+			$this->setNoClientPredictions(true);
+		}
+		$this->networkPropertiesDirty = true;
 	}
 
 	protected function syncNetworkData(EntityMetadataCollection $properties) : void{
