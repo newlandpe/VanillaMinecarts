@@ -53,7 +53,7 @@ use pocketmine\network\mcpe\protocol\types\PlayerAuthInputFlags;
 final class MinecartListener implements Listener{
 
 	public function onPlayerJoin(PlayerJoinEvent $event) : void{
-		$event->getPlayer()->getNetworkSession()->getInvManager()->getContainerOpenCallbacks()->add(
+		$event->getPlayer()->getNetworkSession()->getInvManager()?->getContainerOpenCallbacks()->add(
 			static function(int $id, Inventory $inventory) : ?array{
 				if($inventory instanceof MinecartInventory){
 					return [ContainerOpenPacket::entityInv($id, WindowTypes::CONTAINER, $inventory->getMinecart()->getId())];
@@ -68,7 +68,7 @@ final class MinecartListener implements Listener{
 			return;
 		}
 		$item = $event->getItem();
-		$block = $event->getBlockClicked();
+		$block = $event->getBlock();
 		if(!$item->equals(VanillaItems::MINECART(), false, false) || !$block instanceof BaseRail){
 			return;
 		}

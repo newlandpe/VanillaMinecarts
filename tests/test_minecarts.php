@@ -22,17 +22,22 @@ spl_autoload_register(static function(string $class) use ($prefix) : void{
 use Newlandpe\VanillaMinecarts\entity\AbstractMinecart;
 use Newlandpe\VanillaMinecarts\entity\Minecart;
 use Newlandpe\VanillaMinecarts\item\ChestMinecartItem;
+use Newlandpe\VanillaMinecarts\listener\MinecartListener;
 use Newlandpe\VanillaMinecarts\MinecartRegistry;
 use pocketmine\block\utils\RailConnectionInfo;
+use pocketmine\block\VanillaBlocks;
 use pocketmine\crafting\CraftingManagerFromDataHelper;
 use pocketmine\data\bedrock\block\BlockLegacyMetadata;
+use pocketmine\event\player\PlayerInteractEvent;
 use pocketmine\inventory\CreativeInventory;
 use pocketmine\item\Item;
 use pocketmine\item\StringToItemParser;
 use pocketmine\item\VanillaItems;
+use pocketmine\math\Facing;
 use pocketmine\network\mcpe\convert\TypeConverter;
 use pocketmine\network\mcpe\protocol\ContainerOpenPacket;
 use pocketmine\network\mcpe\protocol\types\inventory\WindowTypes;
+use pocketmine\player\Player;
 
 $passed = 0;
 $failed = 0;
@@ -169,6 +174,23 @@ echo "-- ContainerOpenPacket::entityInv\n";
 $pk = ContainerOpenPacket::entityInv(7, WindowTypes::CONTAINER, 12345);
 check($pk->windowId === 7 && $pk->windowType === WindowTypes::CONTAINER && $pk->actorUniqueId === 12345,
 	"ContainerOpenPacket::entityInv sets windowId, windowType, and actorUniqueId");
+
+echo "-- MinecartListener::onPlayerInteract\n";
+$playerMock = (new ReflectionClass(Player::class))->newInstanceWithoutConstructor();
+$interactEvent = new PlayerInteractEvent(
+	$playerMock,
+	VanillaItems::STICK(),
+	VanillaBlocks::STONE(),
+	null,
+	Facing::UP,
+	PlayerInteractEvent::RIGHT_CLICK_BLOCK
+);
+(new MinecartListener())->onPlayerInteract($interactEvent);
+check(!$interactEvent->isCancelled(), "MinecartListener::onPlayerInteract ignores non-minecart item using getBlock()");
+$closedProp->setValue($playerMock, true);
+(new ReflectionClass(Player::class))->getProperty("logger")->setValue($playerMock, new class extends \SimpleLogger{
+	public function log($level, $message) : void{}
+});
 
 echo "\n" . ($failed === 0 ? "ALL $passed TESTS PASSED\n" : "$failed FAILURE(S) out of " . ($passed + $failed) . "\n");
 exit($failed === 0 ? 0 : 1);
