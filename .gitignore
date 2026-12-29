@@ -1,0 +1,4 @@
+/build/
+/*.phar
+/vendor/
+.phpunit.result.cache

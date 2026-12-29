@@ -1,0 +1,8 @@
+name: VanillaMinecarts
+version: 1.0.0
+main: Newlandpe\VanillaMinecarts\Main
+api: 5.0.0
+author: ChernegaSergiy
+description: "Vanilla rideable and chest minecarts with rail physics, hoppers, detector/activator rails, and mob pickup."
+website: https://github.com/newlandpe/VanillaMinecarts
+load: STARTUP
