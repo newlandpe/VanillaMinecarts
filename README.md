@@ -2,14 +2,16 @@
 
 [![Build](https://github.com/newlandpe/VanillaMinecarts/actions/workflows/build.yml/badge.svg)](https://github.com/newlandpe/VanillaMinecarts/actions/workflows/build.yml)
 
-A PocketMine-MP 5.x plugin that implements vanilla rideable minecarts (`minecraft:minecart`) and chest minecarts (`minecraft:chest_minecart`) with rail physics, native container UI, hoppers, redstone rails, and mob pickup.
+A PocketMine-MP 5.x plugin that implements vanilla rideable minecarts (`minecraft:minecart`), chest minecarts (`minecraft:chest_minecart`), hopper minecarts (`minecraft:hopper_minecart`), and TNT minecarts (`minecraft:tnt_minecart`) with rail physics, native container UI, hoppers, redstone rails, and mob pickup.
 
 ## Features
 
 - **Rideable Minecarts:** Place `minecraft:minecart` on any rail, right-click to mount, accelerate forward with `W`, and dismount with `Shift`. Supports full multiplayer synchronization via `SetActorLinkPacket` and `AddActorPacket` links.
 - **Chest Minecarts:** Registers the real `minecraft:chest_minecart` item (serialization, `StringToItemParser`, creative inventory, and shapeless crafting recipe from a chest + minecart), persists contents in NBT, and opens the native 27-slot entity container UI via `InventoryManager::getContainerOpenCallbacks()`.
+- **Hopper Minecarts:** Registers `minecraft:hopper_minecart` (netId `536`, shapeless recipe from a hopper + minecart) with a persistent 5-slot native hopper UI (`WindowTypes::MINECART_HOPPER`), sucks up nearby `ItemEntity` drops, pulls items from containers and furnace results above, outputs into unpowered hoppers below, and toggles enabled state (`Enabled` NBT tag) via activator rails.
+- **TNT Minecarts:** Registers `minecraft:tnt_minecart` (netId `535`, shapeless recipe from TNT + minecart) with persistent `TNTFuse` countdown (`80` ticks), priming via powered activator rails or fire/lava/explosions/burning projectiles, instant detonation on falls of `>= 3` blocks, and speed-scaled explosion radius.
 - **Full Rail Physics:** Supports all 10 rail shapes (straight, curved, and ascending slopes), rail centering, slope gravity, powered rail acceleration and block-stop launching, unpowered rail braking, hurt wobble metadata, and entity-to-entity pushing.
-- **Detector & Activator Rails:** Activates `DetectorRail` blocks while a cart overlaps them (clearing only when no other cart remains) and ejects riders when passing over powered `ActivatorRail` blocks.
+- **Detector & Activator Rails:** Activates `DetectorRail` blocks while a cart overlaps them (clearing only when no other cart remains); `ActivatorRail` ejects riders from rideable carts, toggles hopper minecarts (powered disables, unpowered re-enables), and primes TNT minecarts.
 - **Hopper Integration:** Pulls items from chest minecarts into hoppers below and pushes items from hoppers above or adjacent into chest minecarts every 8 ticks when unpowered.
 - **Mob Pickup:** Empty rideable minecarts automatically pick up nearby non-player `Living` entities on collision and keep them mounted across movement ticks until dismounted or destroyed.
 
