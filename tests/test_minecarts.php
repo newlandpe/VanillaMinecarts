@@ -23,8 +23,10 @@ use Newlandpe\VanillaMinecarts\entity\AbstractMinecart;
 use Newlandpe\VanillaMinecarts\entity\ChestMinecart;
 use Newlandpe\VanillaMinecarts\entity\HopperMinecart;
 use Newlandpe\VanillaMinecarts\entity\Minecart;
+use Newlandpe\VanillaMinecarts\entity\TntMinecart;
 use Newlandpe\VanillaMinecarts\item\ChestMinecartItem;
 use Newlandpe\VanillaMinecarts\item\HopperMinecartItem;
+use Newlandpe\VanillaMinecarts\item\TntMinecartItem;
 use Newlandpe\VanillaMinecarts\listener\MinecartListener;
 use Newlandpe\VanillaMinecarts\MinecartRegistry;
 use pocketmine\block\utils\RailConnectionInfo;
@@ -146,6 +148,44 @@ foreach($crafting->matchRecipeByOutputs([$hopperItem]) as $recipe){
 	break;
 }
 check($foundHopperRecipe, "CraftingManager resolves recipe producing HopperMinecartItem");
+
+echo "-- TntMinecartItem registration\n";
+TntMinecartItem::register();
+TntMinecartItem::register(); // idempotent check
+$tntItem = TntMinecartItem::create();
+check($tntItem->getMaxStackSize() === 1, "TNT minecart max stack size is 1");
+check(StringToItemParser::getInstance()->parse("tnt_minecart")?->equals($tntItem) === true, "StringToItemParser parses tnt_minecart");
+check(StringToItemParser::getInstance()->parse("minecart_with_tnt")?->equals($tntItem) === true, "StringToItemParser parses minecart_with_tnt");
+
+$tntNet = $tc->coreItemStackToNet($tntItem);
+$tntBack = $tc->netItemStackToCore($tntNet);
+check($tntNet->getId() === 535, "network item id is 535 (minecraft:tnt_minecart)");
+check($tntBack->equals($tntItem) && $tntBack instanceof TntMinecartItem, "TypeConverter roundtrip returns TntMinecartItem");
+
+$tntNbt = $tntItem->nbtSerialize();
+$tntFromNbt = Item::nbtDeserialize($tntNbt);
+check($tntFromNbt->equals($tntItem) && $tntFromNbt instanceof TntMinecartItem, "NBT roundtrip returns TntMinecartItem");
+
+check($creative->contains($tntItem), "CreativeInventory contains TntMinecartItem");
+$tmGroup = null;
+foreach($creative->getAllEntries() as $entry){
+	if($entry->getItem()->equals($tntItem, false, false)){
+		$tmGroup = $entry->getGroup();
+	}
+}
+check($mcGroup !== null && $tmGroup === $mcGroup, "TntMinecartItem creative group matches VanillaItems::MINECART()");
+
+echo "-- TntMinecartItem crafting recipe\n";
+$beforeTntCount = count($crafting->getShapelessRecipes());
+TntMinecartItem::registerRecipe($crafting);
+$afterTntCount = count($crafting->getShapelessRecipes());
+check($afterTntCount >= $beforeTntCount, "TNT minecart shapeless recipe registered cleanly");
+$foundTntRecipe = false;
+foreach($crafting->matchRecipeByOutputs([$tntItem]) as $recipe){
+	$foundTntRecipe = true;
+	break;
+}
+check($foundTntRecipe, "CraftingManager resolves recipe producing TntMinecartItem");
 
 echo "-- Rail exits matrix\n";
 $allShapes = [
@@ -285,6 +325,41 @@ $netPropsProp->setValue($disabledHopperCart, new EntityMetadataCollection());
 $motionProp->setValue($disabledHopperCart, Vector3::zero());
 $disabledHopperRef->getMethod("initEntity")->invoke($disabledHopperCart, CompoundTag::create()->setByte("OnGround", 1)->setByte("Enabled", 0));
 check($disabledHopperCart->isEnabled() === false, "HopperMinecart restores Enabled=0 from NBT");
+
+echo "-- TntMinecart NBT reload and priming\n";
+[$unprimedTntCart, $unprimedTntData] = $makeCartForReload(TntMinecart::class, Vector3::zero());
+$unprimedTntFlags = isset($unprimedTntData[EntityMetadataProperties::FLAGS]) ? $unprimedTntData[EntityMetadataProperties::FLAGS]->getValue() : 0;
+check($unprimedTntCart->hasNoClientPredictions() === true, "unprimed TntMinecart disables client predictions on reload");
+check($unprimedTntCart->isPrimed() === false && $unprimedTntCart->getFuse() === -1, "unprimed TntMinecart has fuse -1");
+check(($unprimedTntFlags & (1 << EntityMetadataFlags::NO_AI)) !== 0, "unprimed TntMinecart sets NO_AI flag");
+check(($unprimedTntFlags & (1 << EntityMetadataFlags::AFFECTED_BY_GRAVITY)) === 0, "unprimed TntMinecart leaves AFFECTED_BY_GRAVITY unset");
+check(($unprimedTntFlags & (1 << EntityMetadataFlags::IGNITED)) === 0, "unprimed TntMinecart leaves IGNITED unset");
+check($unprimedTntData[EntityMetadataProperties::FUSE_LENGTH]->getValue() === 0, "unprimed TntMinecart sets FUSE_LENGTH=0");
+
+$unprimedTntCart->prime();
+check($unprimedTntCart->isPrimed() === true && $unprimedTntCart->getFuse() === TntMinecart::DEFAULT_FUSE, "prime() sets default fuse 80");
+$unprimedTntCart->prime(20);
+check($unprimedTntCart->getFuse() === TntMinecart::DEFAULT_FUSE, "prime() is idempotent and does not reset fuse");
+/** @var array<int, \pocketmine\network\mcpe\protocol\types\entity\MetadataProperty> $primedTntData */
+$primedTntData = $getAllNetDataMethod->invoke($unprimedTntCart);
+$primedTntFlags = isset($primedTntData[EntityMetadataProperties::FLAGS]) ? $primedTntData[EntityMetadataProperties::FLAGS]->getValue() : 0;
+check(($primedTntFlags & (1 << EntityMetadataFlags::IGNITED)) !== 0, "primed TntMinecart sets IGNITED flag");
+check($primedTntData[EntityMetadataProperties::FUSE_LENGTH]->getValue() === TntMinecart::DEFAULT_FUSE, "primed TntMinecart sets FUSE_LENGTH=80");
+
+$reloadedTntRef = new ReflectionClass(TntMinecart::class);
+/** @var TntMinecart $reloadedTntCart */
+$reloadedTntCart = $reloadedTntRef->newInstanceWithoutConstructor();
+$offsetClosed->setValue($reloadedTntCart, true);
+$sizeProp->setValue($reloadedTntCart, new EntitySizeInfo(0.7, 0.98));
+$netPropsProp->setValue($reloadedTntCart, new EntityMetadataCollection());
+$motionProp->setValue($reloadedTntCart, Vector3::zero());
+$reloadedTntRef->getMethod("initEntity")->invoke($reloadedTntCart, CompoundTag::create()->setByte("OnGround", 1)->setInt("TNTFuse", 35));
+/** @var array<int, \pocketmine\network\mcpe\protocol\types\entity\MetadataProperty> $reloadedTntData */
+$reloadedTntData = $getAllNetDataMethod->invoke($reloadedTntCart);
+$reloadedTntFlags = isset($reloadedTntData[EntityMetadataProperties::FLAGS]) ? $reloadedTntData[EntityMetadataProperties::FLAGS]->getValue() : 0;
+check($reloadedTntCart->isPrimed() === true && $reloadedTntCart->getFuse() === 35, "TntMinecart restores TNTFuse=35 from NBT");
+check(($reloadedTntFlags & (1 << EntityMetadataFlags::IGNITED)) !== 0, "reloaded primed TntMinecart sets IGNITED flag");
+check($reloadedTntData[EntityMetadataProperties::FUSE_LENGTH]->getValue() === 35, "reloaded primed TntMinecart sets FUSE_LENGTH=35");
 
 echo "-- MinecartRegistry\n";
 $ref = new ReflectionClass(Minecart::class);
