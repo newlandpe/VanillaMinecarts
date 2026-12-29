@@ -98,6 +98,7 @@ final class ChestMinecart extends AbstractMinecart implements InventoryHolder{
 
 	protected function syncNetworkData(EntityMetadataCollection $properties) : void{
 		parent::syncNetworkData($properties);
+		$properties->setString(EntityMetadataProperties::INTERACTIVE_TAG, "action.interact.opencontainer");
 		$properties->setByte(EntityMetadataProperties::CONTAINER_TYPE, WindowTypes::CONTAINER);
 		$properties->setInt(EntityMetadataProperties::CONTAINER_BASE_SIZE, 27);
 	}
