@@ -26,6 +26,7 @@ declare(strict_types=1);
 
 namespace Newlandpe\VanillaMinecarts\listener;
 
+use Newlandpe\VanillaMinecarts\entity\AbstractMinecart;
 use Newlandpe\VanillaMinecarts\entity\Minecart;
 use Newlandpe\VanillaMinecarts\inventory\MinecartInventory;
 use Newlandpe\VanillaMinecarts\MinecartRegistry;
@@ -75,7 +76,7 @@ final class MinecartListener implements Listener{
 
 		$event->cancel();
 		$pos = $block->getPosition();
-		$minecart = new Minecart(Location::fromObject($pos->add(0.5, 0.0625, 0.5), $pos->getWorld()));
+		$minecart = new Minecart(Location::fromObject($pos->add(0.5, 0.0625, 0.5), $pos->getWorld(), AbstractMinecart::yawForRail($block), 0.0));
 		$minecart->spawnToAll();
 
 		$player = $event->getPlayer();

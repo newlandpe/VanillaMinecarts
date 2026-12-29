@@ -45,6 +45,7 @@ use pocketmine\network\mcpe\protocol\types\entity\EntityMetadataProperties;
 use pocketmine\player\Player;
 use function abs;
 use function atan2;
+use function fmod;
 use function max;
 use function min;
 use function round;
@@ -84,11 +85,23 @@ abstract class AbstractMinecart extends Entity{
 	protected int $hurtDirection = 1;
 	protected float $damage = 0.0;
 	protected bool $onRail = false;
+	private bool $yawFlipped = false;
 	private ?Vector3 $activeDetectorRailPos = null;
 
 	/** @return array{array{int, int, int}, array{int, int, int}} */
 	public static function railExits(int $shape) : array{
 		return self::RAIL_EXITS[$shape] ?? self::RAIL_EXITS[BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH];
+	}
+
+	public static function yawForRail(BaseRail $rail) : float{
+		$shape = ($rail instanceof Rail || $rail instanceof StraightOnlyRail)
+			? $rail->getShape()
+			: BlockLegacyMetadata::RAIL_STRAIGHT_NORTH_SOUTH;
+		[$exit0, $exit1] = self::railExits($shape);
+		$dx = (float) ($exit1[0] - $exit0[0]);
+		$dz = (float) ($exit1[2] - $exit0[2]);
+		$yaw = atan2($dz, $dx) * 180.0 / M_PI;
+		return fmod(fmod($yaw, 360.0) + 360.0, 360.0);
 	}
 
 	abstract protected function getRailDrag() : float;
@@ -172,6 +185,9 @@ abstract class AbstractMinecart extends Entity{
 				$this->onPoweredActivatorRail();
 			}
 		}else{
+			if($this->motion->x * $this->motion->x + $this->motion->z * $this->motion->z > 0.001){
+				$this->updateYawFromDirection($this->motion->x, $this->motion->z);
+			}
 			$friction = $this->onGround ? 0.5 : 0.95;
 			$this->motion = new Vector3(
 				$this->motion->x * $friction,
@@ -191,12 +207,6 @@ abstract class AbstractMinecart extends Entity{
 		if($this->damage > 0.0){
 			$this->damage = max(0.0, $this->damage - (float) $tickDiff);
 			$this->networkPropertiesDirty = true;
-		}
-
-		$horizSq = $this->motion->x * $this->motion->x + $this->motion->z * $this->motion->z;
-		if($horizSq > 0.0001){
-			$yaw = atan2($this->motion->z, $this->motion->x) * 180.0 / M_PI - 90.0;
-			$this->setRotation($yaw, $this->location->pitch);
 		}
 
 		$childUpdate = $this->onMinecartTick($tickDiff);
@@ -288,6 +298,7 @@ abstract class AbstractMinecart extends Entity{
 		$dx = (float) ($exit1[0] - $exit0[0]);
 		$dz = (float) ($exit1[2] - $exit0[2]);
 		$railLen = sqrt($dx * $dx + $dz * $dz);
+		$speed = 0.0;
 		if($railLen > 0.0){
 			if($mx * $dx + $mz * $dz < 0.0){
 				$dx = -$dx;
@@ -296,6 +307,9 @@ abstract class AbstractMinecart extends Entity{
 			$speed = min(self::MAX_SPEED, sqrt($mx * $mx + $mz * $mz));
 			$mx = ($speed * $dx) / $railLen;
 			$mz = ($speed * $dz) / $railLen;
+			if($speed > 0.01){
+				$this->updateYawFromDirection($dx, $dz);
+			}
 		}
 
 		// Project position onto the rail segment and pull gently toward its centerline
@@ -353,6 +367,20 @@ abstract class AbstractMinecart extends Entity{
 
 		$drag = $this->getRailDrag();
 		$this->motion = new Vector3($mx * $drag, $my, $mz * $drag);
+	}
+
+	private function updateYawFromDirection(float $dx, float $dz) : void{
+		$yaw = atan2($dz, $dx) * 180.0 / M_PI;
+		if($this->yawFlipped){
+			$yaw += 180.0;
+		}
+		$delta = fmod($yaw - $this->location->yaw + 540.0, 360.0) - 180.0;
+		if($delta < -170.0 || $delta >= 170.0){
+			$yaw += 180.0;
+			$this->yawFlipped = !$this->yawFlipped;
+		}
+		$yaw = fmod(fmod($yaw, 360.0) + 360.0, 360.0);
+		$this->setRotation($yaw, $this->location->pitch);
 	}
 
 	private function checkEntityCollisions() : void{

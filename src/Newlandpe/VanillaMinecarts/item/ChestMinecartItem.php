@@ -26,6 +26,7 @@ declare(strict_types=1);
 
 namespace Newlandpe\VanillaMinecarts\item;
 
+use Newlandpe\VanillaMinecarts\entity\AbstractMinecart;
 use Newlandpe\VanillaMinecarts\entity\ChestMinecart;
 use pocketmine\block\BaseRail;
 use pocketmine\block\Block;
@@ -120,7 +121,7 @@ final class ChestMinecartItem extends Item{
 		}
 
 		$pos = $blockClicked->getPosition();
-		$minecart = new ChestMinecart(Location::fromObject($pos->add(0.5, 0.0625, 0.5), $pos->getWorld()));
+		$minecart = new ChestMinecart(Location::fromObject($pos->add(0.5, 0.0625, 0.5), $pos->getWorld(), AbstractMinecart::yawForRail($blockClicked), 0.0));
 		$minecart->spawnToAll();
 
 		if($player->hasFiniteResources()){
